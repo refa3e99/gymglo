@@ -1,0 +1,6 @@
+{
+  "name": "Gym Glo",
+  "description": "Modern headless Shopify sportswear and technical athletic apparel storefront.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
