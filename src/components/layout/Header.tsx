@@ -10,51 +10,6 @@ interface NavItem {
   megaLinks: Array<{ label: string; to: string }> | null;
 }
 
-const PREVIEW_NAV_ITEMS: NavItem[] = [
-  {
-    label: 'New Arrivals',
-    to: '/collections/new-arrivals',
-    megaLinks: [
-      { label: 'Latest Seasonal Drop', to: '/collections/new-arrivals' },
-      { label: 'Apex Compression Series', to: '/collections/training' },
-      { label: 'Aero Running Kit', to: '/collections/running' },
-    ],
-  },
-  {
-    label: 'Men',
-    to: '/collections/men',
-    megaLinks: [
-      { label: 'Compression & Tops', to: '/collections/men?category=Tops' },
-      { label: 'Running & Training Shorts', to: '/collections/men?category=Shorts' },
-      { label: 'Tech Outerwear', to: '/collections/men?category=Outerwear' },
-    ],
-  },
-  {
-    label: 'Women',
-    to: '/collections/women',
-    megaLinks: [
-      { label: 'Sculpt Seamless Leggings', to: '/collections/women?category=Bottoms' },
-      { label: 'High-Impact Sports Bras', to: '/collections/women?category=Tops' },
-      { label: 'Studio Layers', to: '/collections/women?category=Outerwear' },
-    ],
-  },
-  {
-    label: 'Collections',
-    to: '/collections',
-    megaLinks: [
-      { label: 'All Performance Gear', to: '/collections/all' },
-      { label: 'Strength & Training', to: '/collections/training' },
-      { label: 'Distance & Track Running', to: '/collections/running' },
-      { label: 'Ballistic Transit Bags', to: '/collections/accessories' },
-    ],
-  },
-  {
-    label: 'Sale',
-    to: '/collections/sale',
-    megaLinks: null,
-  },
-];
-
 export function Header() {
   const cart = useCartStore((s) => s.cart);
   const openDrawer = useCartStore((s) => s.openDrawer);
@@ -64,7 +19,6 @@ export function Header() {
   const closeMobileMenu = useUiStore((s) => s.closeMobileMenu);
   const customer = useUiStore((s) => s.customer);
   const collections = useUiStore((s) => s.collections);
-  const storeMode = useUiStore((s) => s.storeMode);
   const fetchCollections = useUiStore((s) => s.fetchCollections);
 
   const [activeMega, setActiveMega] = useState<string | null>(null);
@@ -75,10 +29,6 @@ export function Header() {
   }, [fetchCollections]);
 
   const navItems: NavItem[] = useMemo(() => {
-    if (storeMode === 'preview' && collections.some((c) => c.handle === 'men')) {
-      return PREVIEW_NAV_ITEMS;
-    }
-
     const customCollections = collections.filter((c) => c.handle !== 'frontpage');
     return [
       {
@@ -114,7 +64,7 @@ export function Header() {
         ],
       },
     ];
-  }, [collections, storeMode]);
+  }, [collections]);
 
   const bagCount = cart?.totalQuantity || 0;
   const activeNavObj = navItems.find((n) => n.label === activeMega && n.megaLinks);

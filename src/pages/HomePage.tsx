@@ -8,6 +8,7 @@ import { ProductGridSkeleton } from '../components/ui/Skeleton';
 import { ResilientImage } from '../components/ui/ResilientImage';
 
 import { formatMoney } from '../lib/utils/commerce';
+import { getHomeData } from '../lib/shopify/storefront';
 
 interface HomePayload {
   mode?: 'shopify' | 'preview';
@@ -69,9 +70,7 @@ export function HomePage() {
     let active = true;
     async function load() {
       try {
-        const res = await fetch('/api/storefront/home');
-        if (!res.ok) throw new Error('Unable to load storefront catalog.');
-        const json = (await res.json()) as HomePayload;
+        const json = await getHomeData();
         if (active) {
           setData(json);
           setIsLoading(false);

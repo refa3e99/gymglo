@@ -12,6 +12,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type { ShopifyProduct } from '../lib/shopify/types';
+import { getProductByHandle } from '../lib/shopify/storefront';
 import {
   calculateDiscountPercent,
   findMatchingVariant,
@@ -53,43 +54,36 @@ export function ProductDetailPage() {
     setIsLoading(true);
     setNotFound(false);
 
-    fetch(`/api/storefront/products/${encodeURIComponent(handle)}`)
-      .then(async (res) => {
-        if (res.status === 404) {
-          if (active) {
-            setNotFound(true);
-            setIsLoading(false);
-          }
+    getProductByHandle(handle)
+      .then((json) => {
+        if (!active) return;
+        if (!json.product) {
+          setNotFound(true);
+          setIsLoading(false);
           return;
         }
-        const json = (await res.json()) as {
-          product: ShopifyProduct;
-          related: ShopifyProduct[];
-        };
-        if (active && json.product) {
-          setProduct(json.product);
-          setRelated(json.related || []);
-          const firstAvailable =
-            json.product.variants.find((v) => v.availableForSale) || json.product.variants[0];
-          const defaults: Record<string, string> = {};
-          firstAvailable?.selectedOptions.forEach((o) => {
-            defaults[o.name] = o.value;
-          });
-          setSelectedOptions(defaults);
-          const colorOpt = json.product.options.find((o) => isColorOption(o.name, o.values));
-          const initialColor = colorOpt ? defaults[colorOpt.name] : undefined;
-          setActiveImageUrl(
-            resolveProductImageForColor(
-              json.product,
-              colorOpt?.name,
-              initialColor,
-              firstAvailable
-            ) || null
-          );
-          setQuantity(1);
-          addRecentlyViewed(json.product);
-          setIsLoading(false);
-        }
+        setProduct(json.product);
+        setRelated(json.related || []);
+        const firstAvailable =
+          json.product.variants.find((v) => v.availableForSale) || json.product.variants[0];
+        const defaults: Record<string, string> = {};
+        firstAvailable?.selectedOptions.forEach((o) => {
+          defaults[o.name] = o.value;
+        });
+        setSelectedOptions(defaults);
+        const colorOpt = json.product.options.find((o) => isColorOption(o.name, o.values));
+        const initialColor = colorOpt ? defaults[colorOpt.name] : undefined;
+        setActiveImageUrl(
+          resolveProductImageForColor(
+            json.product,
+            colorOpt?.name,
+            initialColor,
+            firstAvailable
+          ) || null
+        );
+        setQuantity(1);
+        addRecentlyViewed(json.product);
+        setIsLoading(false);
       })
       .catch(() => {
         if (active) setIsLoading(false);

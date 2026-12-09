@@ -1,36 +1,33 @@
-# Gym Glo — Headless Shopify Sportswear Platform
+# Gym Glo — Client-Side Headless Shopify Storefront
 
-Gym Glo is a modern headless Shopify sportswear storefront featuring server-side Shopify Storefront GraphQL integration, HTTP-only signed cookie cart & customer sessions, faceted collection filtering, real-time product search, Schema.org SEO metadata, and a zero-config Preview Catalog mode.
+Gym Glo is a pure client-side React + Vite SPA that communicates directly from the browser with the **Shopify Storefront GraphQL API** (`https://prq6a4-gj.myshopify.com/api/2026-10/graphql.json`), built for zero-backend static deployment on Vercel (`gymglo.vercel.app`).
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` and populate your Shopify credentials:
+Copy `.env.example` to `.env` for local overrides or configure in **Vercel → Project Settings → Environment Variables**:
 
-| Variable | Where to find it |
+| Variable | Description |
 | --- | --- |
-| `SHOPIFY_STORE_DOMAIN` | Your Shopify store domain (e.g. `gym-glo.myshopify.com`) |
-| `SHOPIFY_STOREFRONT_ACCESS_TOKEN` | Shopify Admin → Settings → Apps and sales channels → Develop apps → Storefront API access token |
-| `SHOPIFY_STOREFRONT_API_VERSION` | Storefront API version (default: `2025-01`) |
-| `SHOPIFY_CUSTOMER_ACCOUNT_CLIENT_ID` | Shopify Admin → Settings → Customer accounts → Headless channel |
-| `SHOPIFY_CUSTOMER_ACCOUNT_CLIENT_SECRET` | Generated alongside the Customer Account client ID |
-| `VITE_SITE_URL` | Canonical origin URL for OpenGraph and sitemaps |
+| `VITE_SHOPIFY_STORE_DOMAIN` | Shopify store domain (defaults to `prq6a4-gj.myshopify.com`) |
+| `VITE_SHOPIFY_STOREFRONT_API_VERSION` | Storefront GraphQL API version (defaults to `2026-10`) |
+| `VITE_SHOPIFY_STOREFRONT_PUBLIC_TOKEN` | Optional **public** Storefront API token (safe for browser; enables inline customer sign-in/register). Also reads `NEXT_PUBLIC_SHOPIFY_STOREFRONT_PUBLIC_TOKEN`. |
+| `VITE_SITE_URL` | Canonical public URL (`https://gymglo.vercel.app`) |
 
-When `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_ACCESS_TOKEN` are unset, the Express backend automatically runs in **Preview Catalog Mode** so all cart, filtering, search, and account flows can be verified end-to-end.
+> **Security:** Never expose `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` or Admin tokens (`shpat_*`) in Vite/browser environment variables. Catalog, collections, search, recommendations, and Shopify Cart creation/checkout (`cartCreate`, `cartLinesAdd`, `cartLinesUpdate`, `cartLinesRemove`, `cartDiscountCodesUpdate`) work directly via Shopify's tokenless Storefront API.
 
 ## Development & Build
 
 ```bash
 npm install
-npm run dev      # Starts Express + Vite SSR/API server on port 3000
-npm run lint     # TypeScript strict typecheck
+npm run dev      # Starts Vite dev server on port 3000
+npm run lint     # TypeScript typecheck
 npm test         # Unit tests via tsx --test
-npm run build    # Production bundle
+npm run build    # Static production build into dist/
 ```
 
-## Security & Cart Persistence
+## Vercel Deployment
 
-- Shopify Storefront tokens remain strictly server-side in `server/shopifyService.ts`.
-- Cart IDs (`gg_cart_id`) and customer tokens (`gg_customer_token`) are stored in HMAC-signed `HttpOnly` cookies.
-- Mutating `/api/*` routes enforce origin/header verification and Zod payload validation.
-- Discount test code in preview mode: `GLO15` (15% off).
-- Preview athlete account: `alex@gymglo.fit` / `GymGlo2026!`.
+- Framework preset: **Vite**
+- Build command: `npm run build`
+- Output directory: `dist`
+- SPA routing fallback is configured in `vercel.json` so deep links (`/collections/*`, `/products/*`, `/search`, `/cart`, `/checkout`, `/account`) resolve cleanly.

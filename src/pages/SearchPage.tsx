@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
+import { searchProducts } from '../lib/shopify/storefront';
 import type { ShopifyProduct } from '../lib/shopify/types';
 import { usePageSeo } from '../lib/utils/seo';
 import { useUiStore } from '../store/ui-store';
@@ -32,16 +33,18 @@ export function SearchPage() {
 
     let active = true;
     setIsLoading(true);
-    fetch(`/api/storefront/search?q=${encodeURIComponent(urlQuery.trim())}`)
-      .then((r) => r.json())
-      .then((d: { products?: ShopifyProduct[] }) => {
+    searchProducts(urlQuery.trim())
+      .then((products) => {
         if (active) {
-          setResults(d.products || []);
+          setResults(products);
           setIsLoading(false);
         }
       })
       .catch(() => {
-        if (active) setIsLoading(false);
+        if (active) {
+          setResults([]);
+          setIsLoading(false);
+        }
       });
 
     return () => {

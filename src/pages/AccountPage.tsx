@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { LogOut, MapPin, Package, Plus, Trash2, User } from 'lucide-react';
+import { LogOut, MapPin, Package, Plus, Trash2, User, ExternalLink } from 'lucide-react';
+import { getShopifyAccountUrl, getShopifyConfig } from '../lib/shopify/client';
+import {
+  addCustomerAddress,
+  deleteCustomerAddress,
+  loginCustomer,
+  logoutCustomer,
+  registerCustomer,
+} from '../lib/shopify/storefront';
 import {
   addressSchema,
   loginSchema,
@@ -14,10 +22,16 @@ import { formatMoney } from '../lib/utils/commerce';
 import { usePageSeo } from '../lib/utils/seo';
 import { useUiStore } from '../store/ui-store';
 
-const MUTATION_HEADERS = {
-  'Content-Type': 'application/json',
-  'X-Requested-With': 'GymGloStorefront',
-};
+function formatCustomerAuthError(err: unknown): string {
+  const message = err instanceof Error ? err.message : 'Unable to complete request.';
+  if (
+    message.toLowerCase().includes('unauthenticated_write_customers') ||
+    message.toLowerCase().includes('access denied')
+  ) {
+    return 'Inline Storefront customer login requires a public Storefront token (VITE_SHOPIFY_STOREFRONT_PUBLIC_TOKEN) with Customer scopes, or sign in directly via the Shopify store account portal below.';
+  }
+  return message;
+}
 
 export function AccountPage() {
   const customer = useUiStore((s) => s.customer);
@@ -28,6 +42,9 @@ export function AccountPage() {
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [authError, setAuthError] = useState<string | null>(null);
   const [showAddressForm, setShowAddressForm] = useState(false);
+
+  const hasPublicToken = Boolean(getShopifyConfig().publicToken);
+  const shopifyAccountUrl = getShopifyAccountUrl();
 
   usePageSeo({
     title: 'Customer Account — Gym Glo',
@@ -51,74 +68,69 @@ export function AccountPage() {
 
   async function handleLogin(data: LoginInput) {
     setAuthError(null);
-    const res = await fetch('/api/account/login', {
-      method: 'POST',
-      credentials: 'include',
-      headers: MUTATION_HEADERS,
-      body: JSON.stringify(data),
-    });
-    const json = (await res.json()) as { customer?: typeof customer; error?: string };
-    if (!res.ok || !json.customer) {
-      setAuthError(json.error || 'Unable to sign in.');
-      return;
+    try {
+      const signedIn = await loginCustomer(data.email, data.password);
+      setCustomer(signedIn);
+      pushToast({ title: `Welcome back, ${signedIn.firstName || 'Athlete'}` });
+    } catch (err) {
+      setAuthError(formatCustomerAuthError(err));
     }
-    setCustomer(json.customer);
-    pushToast({ title: `Welcome back, ${json.customer.firstName}` });
   }
 
   async function handleRegister(data: RegisterInput) {
     setAuthError(null);
-    const res = await fetch('/api/account/register', {
-      method: 'POST',
-      credentials: 'include',
-      headers: MUTATION_HEADERS,
-      body: JSON.stringify(data),
-    });
-    const json = (await res.json()) as { customer?: typeof customer; error?: string };
-    if (!res.ok || !json.customer) {
-      setAuthError(json.error || 'Unable to register.');
-      return;
+    try {
+      const created = await registerCustomer({
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        password: data.password,
+        acceptsMarketing: Boolean(data.acceptsMarketing),
+      });
+      setCustomer(created);
+      pushToast({ title: 'Account created', description: `Signed in as ${created.email}` });
+    } catch (err) {
+      setAuthError(formatCustomerAuthError(err));
     }
-    setCustomer(json.customer);
-    pushToast({ title: 'Account created', description: `Signed in as ${json.customer.email}` });
   }
 
-  async function handleLogout() {
-    await fetch('/api/account/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: MUTATION_HEADERS,
-    });
+  function handleLogout() {
+    logoutCustomer();
     setCustomer(null);
     pushToast({ title: 'Signed out' });
   }
 
   async function handleAddAddress(data: AddressInput) {
-    const res = await fetch('/api/account/addresses', {
-      method: 'POST',
-      credentials: 'include',
-      headers: MUTATION_HEADERS,
-      body: JSON.stringify(data),
-    });
-    const json = (await res.json()) as { customer?: typeof customer; error?: string };
-    if (res.ok && json.customer) {
-      setCustomer(json.customer);
-      addressForm.reset({ country: 'United States' });
-      setShowAddressForm(false);
-      pushToast({ title: 'Shipping address saved' });
+    try {
+      const updated = await addCustomerAddress(data);
+      if (updated) {
+        setCustomer(updated);
+        addressForm.reset({ country: 'United States' });
+        setShowAddressForm(false);
+        pushToast({ title: 'Shipping address saved' });
+      }
+    } catch (err) {
+      pushToast({
+        title: 'Unable to save address',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'error',
+      });
     }
   }
 
   async function handleDeleteAddress(id: string) {
-    const res = await fetch(`/api/account/addresses/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: MUTATION_HEADERS,
-    });
-    const json = (await res.json()) as { customer?: typeof customer };
-    if (res.ok && json.customer) {
-      setCustomer(json.customer);
-      pushToast({ title: 'Address removed' });
+    try {
+      const updated = await deleteCustomerAddress(id);
+      if (updated) {
+        setCustomer(updated);
+        pushToast({ title: 'Address removed' });
+      }
+    } catch (err) {
+      pushToast({
+        title: 'Unable to remove address',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'error',
+      });
     }
   }
 
@@ -177,6 +189,23 @@ export function AccountPage() {
           </button>
         </div>
 
+        {!hasPublicToken && (
+          <div className="p-4 bg-[#F5F5F5] border border-[#E5E5E5] text-xs text-[#333333] space-y-3 mb-5">
+            <p className="leading-relaxed">
+              Manage your orders and saved addresses directly through Gym Glo&apos;s hosted Shopify customer portal, or set <code className="font-mono">VITE_SHOPIFY_STOREFRONT_PUBLIC_TOKEN</code> to enable inline Storefront login.
+            </p>
+            <a
+              href={shopifyAccountUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full h-10 bg-[#111111] hover:bg-[#C6FF00] hover:text-[#111111] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              Sign In on Shopify Account
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
+
         {authError && (
           <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700 mb-5">
             {authError}
@@ -223,19 +252,6 @@ export function AccountPage() {
             >
               Sign In to Account
             </button>
-
-            <div className="pt-4 border-t border-[#E5E5E5]">
-              <button
-                type="button"
-                onClick={() => {
-                  loginForm.setValue('email', 'alex@gymglo.fit');
-                  loginForm.setValue('password', 'GymGlo2026!');
-                }}
-                className="w-full py-2.5 bg-[#F5F5F5] hover:bg-[#EAEAEA] text-xs font-medium text-[#111111] cursor-pointer"
-              >
-                Fill Preview Athlete Credentials (alex@gymglo.fit)
-              </button>
-            </div>
           </form>
         ) : (
           <form onSubmit={registerForm.handleSubmit(handleRegister)} noValidate className="space-y-4">

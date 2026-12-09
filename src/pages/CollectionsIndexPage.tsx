@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import type { ShopifyCollection } from '../lib/shopify/types';
+import { getCollections } from '../lib/shopify/storefront';
 import { usePageSeo } from '../lib/utils/seo';
 import { ResilientImage } from '../components/ui/ResilientImage';
 
@@ -16,13 +17,20 @@ export function CollectionsIndexPage() {
   });
 
   useEffect(() => {
-    fetch('/api/storefront/collections')
-      .then((r) => r.json())
-      .then((d: { collections?: ShopifyCollection[] }) => {
-        setCollections(d.collections || []);
-        setIsLoading(false);
+    let active = true;
+    getCollections()
+      .then((cols) => {
+        if (active) {
+          setCollections(cols);
+          setIsLoading(false);
+        }
       })
-      .catch(() => setIsLoading(false));
+      .catch(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (

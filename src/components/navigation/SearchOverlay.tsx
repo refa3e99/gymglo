@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Search, X, ArrowRight } from 'lucide-react';
+import { searchProducts } from '../../lib/shopify/storefront';
 import type { ShopifyProduct } from '../../lib/shopify/types';
 import { formatMoney } from '../../lib/utils/commerce';
 import { useUiStore } from '../../store/ui-store';
@@ -38,20 +39,23 @@ export function SearchOverlay() {
       return;
     }
 
+    let active = true;
     const timer = setTimeout(async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`/api/storefront/search?q=${encodeURIComponent(trimmed)}`);
-        const data = (await res.json()) as { products?: ShopifyProduct[] };
-        setResults(data.products || []);
+        const products = await searchProducts(trimmed);
+        if (active) setResults(products);
       } catch {
-        setResults([]);
+        if (active) setResults([]);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     }, 180);
 
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [query, isSearchOpen]);
 
   if (!isSearchOpen) return null;

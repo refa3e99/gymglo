@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import type { ShopifyCart } from '../lib/shopify/types';
-
-const MUTATION_HEADERS = {
-  'Content-Type': 'application/json',
-  'X-Requested-With': 'GymGloStorefront',
-};
+import {
+  addCartLine,
+  applyDiscountCode,
+  getCart,
+  removeCartLines,
+  updateCartLine,
+} from '../lib/shopify/storefront';
 
 interface CartState {
   cart: ShopifyCart | null;
@@ -38,10 +40,8 @@ export const useCartStore = create<CartState>((set, get) => ({
   fetchCart: async () => {
     set({ isLoading: true, error: null });
     try {
-      const res = await fetch('/api/cart', { credentials: 'include' });
-      if (!res.ok) throw new Error('Unable to load bag.');
-      const data = (await res.json()) as { cart: ShopifyCart | null };
-      set({ cart: data.cart, isLoading: false });
+      const cart = await getCart();
+      set({ cart, isLoading: false });
     } catch (err) {
       set({
         isLoading: false,
@@ -54,18 +54,9 @@ export const useCartStore = create<CartState>((set, get) => ({
     if (get().isMutating) return false;
     set({ isMutating: true, error: null });
     try {
-      const res = await fetch('/api/cart/lines', {
-        method: 'POST',
-        credentials: 'include',
-        headers: MUTATION_HEADERS,
-        body: JSON.stringify({ merchandiseId, quantity }),
-      });
-      const data = (await res.json()) as { cart?: ShopifyCart; error?: string };
-      if (!res.ok || !data.cart) {
-        throw new Error(data.error || 'Unable to add item to bag.');
-      }
+      const cart = await addCartLine(merchandiseId, quantity);
       set({
-        cart: data.cart,
+        cart,
         isMutating: false,
         isDrawerOpen: openOnSuccess ? true : get().isDrawerOpen,
       });
@@ -83,15 +74,8 @@ export const useCartStore = create<CartState>((set, get) => ({
     if (get().isMutating) return;
     set({ isMutating: true, error: null });
     try {
-      const res = await fetch('/api/cart/lines', {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: MUTATION_HEADERS,
-        body: JSON.stringify({ lineId, quantity }),
-      });
-      const data = (await res.json()) as { cart?: ShopifyCart; error?: string };
-      if (!res.ok) throw new Error(data.error || 'Unable to update quantity.');
-      set({ cart: data.cart || null, isMutating: false });
+      const cart = await updateCartLine(lineId, quantity);
+      set({ cart: cart || null, isMutating: false });
     } catch (err) {
       set({
         isMutating: false,
@@ -104,15 +88,8 @@ export const useCartStore = create<CartState>((set, get) => ({
     if (get().isMutating) return;
     set({ isMutating: true, error: null });
     try {
-      const res = await fetch('/api/cart/lines', {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: MUTATION_HEADERS,
-        body: JSON.stringify({ lineIds: [lineId] }),
-      });
-      const data = (await res.json()) as { cart?: ShopifyCart; error?: string };
-      if (!res.ok) throw new Error(data.error || 'Unable to remove item.');
-      set({ cart: data.cart || null, isMutating: false });
+      const cart = await removeCartLines([lineId]);
+      set({ cart: cart || null, isMutating: false });
     } catch (err) {
       set({
         isMutating: false,
@@ -125,15 +102,9 @@ export const useCartStore = create<CartState>((set, get) => ({
     if (get().isMutating) return false;
     set({ isMutating: true, error: null });
     try {
-      const res = await fetch('/api/cart/discount', {
-        method: 'POST',
-        credentials: 'include',
-        headers: MUTATION_HEADERS,
-        body: JSON.stringify({ code }),
-      });
-      const data = (await res.json()) as { cart?: ShopifyCart; error?: string };
-      if (!res.ok || !data.cart) throw new Error(data.error || 'Invalid promo code.');
-      set({ cart: data.cart, isMutating: false });
+      const cart = await applyDiscountCode(code);
+      if (!cart) throw new Error('Unable to update promo code.');
+      set({ cart, isMutating: false });
       return true;
     } catch (err) {
       set({

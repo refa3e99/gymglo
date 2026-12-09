@@ -105,8 +105,8 @@ export function CheckoutPage() {
             ) : (
               <>
                 <div className="p-4 bg-[#F5F5F5] text-xs text-[#333333] leading-relaxed">
-                  <strong>Preview Mode Active:</strong> Add <code className="font-mono">SHOPIFY_STORE_DOMAIN</code> and{' '}
-                  <code className="font-mono">SHOPIFY_STOREFRONT_PRIVATE_TOKEN</code> to your environment secrets to redirect customers directly to your live <code className="font-mono">*.myshopify.com/checkouts/...</code> URL.
+                  <strong>Checkout URL Unavailable:</strong> Verify <code className="font-mono">VITE_SHOPIFY_STORE_DOMAIN</code> (and optional{' '}
+                  <code className="font-mono">VITE_SHOPIFY_STOREFRONT_PUBLIC_TOKEN</code>) in your environment settings so Shopify generates a hosted checkout URL.
                 </div>
 
                 <div className="flex flex-wrap gap-3">

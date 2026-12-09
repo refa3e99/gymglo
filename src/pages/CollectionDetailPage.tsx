@@ -6,6 +6,7 @@ import type {
   CollectionSortKey,
   ShopifyCollection,
 } from '../lib/shopify/types';
+import { applyCollectionFilters, getRawCollectionByHandle } from '../lib/shopify/storefront';
 import { buildBreadcrumbJsonLd, usePageSeo } from '../lib/utils/seo';
 import { ProductCard } from '../components/product/ProductCard';
 import { ProductGridSkeleton } from '../components/ui/Skeleton';
@@ -29,7 +30,7 @@ export function CollectionDetailPage() {
   const { handle = 'all' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [data, setData] = useState<CollectionApiResponse | null>(null);
+  const [rawCollection, setRawCollection] = useState<ShopifyCollection | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -60,21 +61,16 @@ export function CollectionDetailPage() {
     setIsLoading(true);
     setNotFound(false);
 
-    const qs = searchParams.toString();
-    fetch(`/api/storefront/collections/${encodeURIComponent(handle)}${qs ? `?${qs}` : ''}`)
-      .then(async (res) => {
-        if (res.status === 404) {
-          if (active) {
-            setNotFound(true);
-            setIsLoading(false);
-          }
-          return;
+    getRawCollectionByHandle(handle)
+      .then((col) => {
+        if (!active) return;
+        if (!col) {
+          setNotFound(true);
+          setRawCollection(null);
+        } else {
+          setRawCollection(col);
         }
-        const json = (await res.json()) as CollectionApiResponse;
-        if (active) {
-          setData(json);
-          setIsLoading(false);
-        }
+        setIsLoading(false);
       })
       .catch(() => {
         if (active) setIsLoading(false);
@@ -83,7 +79,30 @@ export function CollectionDetailPage() {
     return () => {
       active = false;
     };
-  }, [handle, searchParams]);
+  }, [handle]);
+
+  const data: CollectionApiResponse | null = useMemo(() => {
+    if (!rawCollection) return null;
+    const maxPriceNum = maxPrice ? Number(maxPrice) : undefined;
+    return applyCollectionFilters(rawCollection, {
+      category: selectedCategories,
+      size: selectedSizes,
+      color: selectedColors,
+      gender: selectedGenders,
+      availability,
+      maxPrice: Number.isFinite(maxPriceNum) ? maxPriceNum : undefined,
+      sort,
+    });
+  }, [
+    rawCollection,
+    selectedCategories,
+    selectedSizes,
+    selectedColors,
+    selectedGenders,
+    availability,
+    maxPrice,
+    sort,
+  ]);
 
   const title = data?.collection?.title || 'Collection';
   const jsonLd = useMemo(

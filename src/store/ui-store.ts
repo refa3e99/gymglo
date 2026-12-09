@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ShopifyCollection, ShopifyCustomer, ShopifyProduct } from '../lib/shopify/types';
+import { getCollections, getCustomerByToken } from '../lib/shopify/storefront';
 
 export interface ToastMessage {
   id: string;
@@ -100,13 +101,8 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   fetchCustomer: async () => {
     try {
-      const res = await fetch('/api/account', { credentials: 'include' });
-      if (!res.ok) {
-        set({ customer: null, customerLoaded: true });
-        return;
-      }
-      const data = (await res.json()) as { customer: ShopifyCustomer | null };
-      set({ customer: data.customer, customerLoaded: true });
+      const customer = await getCustomerByToken();
+      set({ customer, customerLoaded: true });
     } catch {
       set({ customer: null, customerLoaded: true });
     }
@@ -115,18 +111,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   fetchCollections: async () => {
     if (get().collectionsLoaded) return;
     try {
-      const res = await fetch('/api/storefront/collections');
-      if (!res.ok) {
-        set({ collectionsLoaded: true });
-        return;
-      }
-      const data = (await res.json()) as {
-        collections?: ShopifyCollection[];
-        mode?: 'shopify' | 'preview';
-      };
+      const collections = await getCollections();
       set({
-        collections: data.collections || [],
-        storeMode: data.mode || 'shopify',
+        collections,
+        storeMode: 'shopify',
         collectionsLoaded: true,
       });
     } catch {

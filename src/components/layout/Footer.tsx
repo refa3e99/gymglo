@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Check } from 'lucide-react';
+import { subscribeNewsletter } from '../../lib/shopify/storefront';
 import { newsletterSchema, type NewsletterInput } from '../../lib/validations/schemas';
 
 export function Footer() {
@@ -21,20 +22,8 @@ export function Footer() {
   async function onSubmit(data: NewsletterInput) {
     setServerError(null);
     try {
-      const res = await fetch('/api/newsletter', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'GymGloStorefront',
-        },
-        body: JSON.stringify(data),
-      });
-      const json = (await res.json()) as { email?: string; error?: string };
-      if (!res.ok) {
-        setServerError(json.error || 'Subscription failed.');
-        return;
-      }
-      setSubscribedEmail(json.email || data.email);
+      const result = subscribeNewsletter(data.email);
+      setSubscribedEmail(result.email);
       reset();
     } catch {
       setServerError('Unable to subscribe right now.');

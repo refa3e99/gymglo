@@ -1,12 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
-export interface ShopifyConfig {
+export interface ShopifyClientConfig {
   storeDomain: string;
-  token: string;
-  tokenType: 'private' | 'public';
+  publicToken: string | null;
   apiVersion: string;
 }
+
+const DEFAULT_STORE_DOMAIN = 'prq6a4-gj.myshopify.com';
+const DEFAULT_API_VERSION = '2026-10';
 
 const PLACEHOLDER_TOKENS = new Set(['test', 'placeholder', 'changeme', 'your_token']);
 const DOMAIN_REGEX = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
@@ -20,7 +19,7 @@ export function normalizeStoreDomain(raw: string): string {
   return hostOnly.toLowerCase();
 }
 
-function isValidDomain(domain: string): boolean {
+export function isValidStoreDomain(domain: string): boolean {
   return (
     Boolean(domain) &&
     DOMAIN_REGEX.test(domain) &&
@@ -29,98 +28,81 @@ function isValidDomain(domain: string): boolean {
   );
 }
 
-function isValidApiVersion(version: string): boolean {
+export function isValidApiVersion(version: string): boolean {
   return API_VERSION_REGEX.test(version.trim());
 }
 
-function isValidToken(token: string): boolean {
-  const lower = token.toLowerCase();
+export function isValidPublicToken(token: string): boolean {
+  const clean = token.trim();
+  const lower = clean.toLowerCase();
   return (
-    token.length >= 8 &&
+    clean.length >= 8 &&
     !PLACEHOLDER_TOKENS.has(lower) &&
-    !lower.startsWith('my_')
+    !lower.startsWith('my_') &&
+    !lower.startsWith('shpat_')
   );
 }
 
-function readPublicDomainConfigFromEnvFiles(): { domain?: string; apiVersion?: string } {
-  let resolvedDomain: string | undefined;
-  let resolvedApiVersion: string | undefined;
-
-  for (const filename of ['.env', '.env.example']) {
-    try {
-      const filePath = path.resolve(process.cwd(), filename);
-      if (!fs.existsSync(filePath)) continue;
-      const content = fs.readFileSync(filePath, 'utf-8');
-      for (const line of content.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const eq = trimmed.indexOf('=');
-        if (eq === -1) continue;
-        const key = trimmed.slice(0, eq).trim();
-        const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-        if (!resolvedDomain && key === 'SHOPIFY_STORE_DOMAIN' && val) {
-          const norm = normalizeStoreDomain(val);
-          if (isValidDomain(norm)) resolvedDomain = norm;
-        } else if (!resolvedApiVersion && key === 'SHOPIFY_STOREFRONT_API_VERSION' && val) {
-          if (isValidApiVersion(val)) resolvedApiVersion = val.trim();
-        }
-      }
-    } catch {
-      // ignore file read errors
-    }
-  }
-  return { domain: resolvedDomain, apiVersion: resolvedApiVersion };
+function readEnvMap(override?: Record<string, string | undefined>): Record<string, string | undefined> {
+  if (override) return override;
+  const metaEnv =
+    typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ? (import.meta as unknown as { env: Record<string, string | undefined> }).env
+      : {};
+  const procEnv = typeof process !== 'undefined' && process.env ? process.env : {};
+  return { ...procEnv, ...metaEnv };
 }
 
-export function getShopifyConfig(): ShopifyConfig | null {
-  const rawEnvDomain = normalizeStoreDomain(process.env.SHOPIFY_STORE_DOMAIN || '');
-  const rawEnvApiVersion = (process.env.SHOPIFY_STOREFRONT_API_VERSION || '').trim();
-  const fileDefaults =
-    isValidDomain(rawEnvDomain) && isValidApiVersion(rawEnvApiVersion)
-      ? {}
-      : readPublicDomainConfigFromEnvFiles();
+export function getShopifyConfig(
+  envOverride?: Record<string, string | undefined>
+): ShopifyClientConfig {
+  const env = readEnvMap(envOverride);
 
-  const storeDomain = isValidDomain(rawEnvDomain)
-    ? rawEnvDomain
-    : fileDefaults.domain || '';
+  const rawDomain = normalizeStoreDomain(
+    env.VITE_SHOPIFY_STORE_DOMAIN ||
+      env.NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN ||
+      env.SHOPIFY_STORE_DOMAIN ||
+      ''
+  );
+  const storeDomain = isValidStoreDomain(rawDomain) ? rawDomain : DEFAULT_STORE_DOMAIN;
 
-  const privateToken = (process.env.SHOPIFY_STOREFRONT_PRIVATE_TOKEN || '').trim();
-  const publicToken = (
-    process.env.SHOPIFY_STOREFRONT_ACCESS_TOKEN ||
-    process.env.NEXT_PUBLIC_SHOPIFY_STOREFRONT_PUBLIC_TOKEN ||
+  const rawVersion = (
+    env.VITE_SHOPIFY_STOREFRONT_API_VERSION ||
+    env.NEXT_PUBLIC_SHOPIFY_STOREFRONT_API_VERSION ||
+    env.SHOPIFY_STOREFRONT_API_VERSION ||
     ''
   ).trim();
-  const apiVersion = isValidApiVersion(rawEnvApiVersion)
-    ? rawEnvApiVersion
-    : fileDefaults.apiVersion || '2026-10';
+  const apiVersion = isValidApiVersion(rawVersion) ? rawVersion : DEFAULT_API_VERSION;
 
-  if (!isValidDomain(storeDomain)) {
-    return null;
-  }
+  const rawPublicToken = (
+    env.VITE_SHOPIFY_STOREFRONT_PUBLIC_TOKEN ||
+    env.NEXT_PUBLIC_SHOPIFY_STOREFRONT_PUBLIC_TOKEN ||
+    env.VITE_SHOPIFY_STOREFRONT_ACCESS_TOKEN ||
+    ''
+  ).trim();
 
-  if (privateToken && isValidToken(privateToken)) {
-    return {
-      storeDomain,
-      token: privateToken,
-      tokenType: 'private',
-      apiVersion,
-    };
-  }
+  const publicToken = isValidPublicToken(rawPublicToken) ? rawPublicToken : null;
 
-  if (publicToken && isValidToken(publicToken)) {
-    return {
-      storeDomain,
-      token: publicToken,
-      tokenType: 'public',
-      apiVersion,
-    };
-  }
-
-  return null;
+  return {
+    storeDomain,
+    publicToken,
+    apiVersion,
+  };
 }
 
-export function isShopifyConfigured(): boolean {
-  return getShopifyConfig() !== null;
+export function getShopifyEndpoint(
+  envOverride?: Record<string, string | undefined>
+): string {
+  const config = getShopifyConfig(envOverride);
+  return `https://${config.storeDomain}/api/${config.apiVersion}/graphql.json`;
+}
+
+export function getShopifyAccountUrl(
+  envOverride?: Record<string, string | undefined>
+): string {
+  const config = getShopifyConfig(envOverride);
+  return `https://${config.storeDomain}/account`;
 }
 
 export class ShopifyApiError extends Error {
@@ -143,25 +125,19 @@ export async function shopifyFetch<T>({
   variables?: Record<string, unknown>;
 }): Promise<T> {
   const config = getShopifyConfig();
-  if (!config) {
-    throw new ShopifyApiError('Shopify Storefront API credentials are not configured.', 503);
-  }
-
   const endpoint = `https://${config.storeDomain}/api/${config.apiVersion}/graphql.json`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (config.tokenType === 'private') {
-    headers['Shopify-Storefront-Private-Token'] = config.token;
-  } else {
-    headers['X-Shopify-Storefront-Access-Token'] = config.token;
+  if (config.publicToken) {
+    headers['X-Shopify-Storefront-Access-Token'] = config.publicToken;
   }
 
   const response = await fetch(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(10000),
   });
 
   if (!response.ok) {
@@ -180,7 +156,7 @@ export async function shopifyFetch<T>({
 
   const payload = (await response.json()) as {
     data?: T;
-    errors?: Array<{ message: string }>;
+    errors?: Array<{ message: string; extensions?: { code?: string } }>;
   };
 
   if (payload.errors && payload.errors.length > 0) {
